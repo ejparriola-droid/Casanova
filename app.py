@@ -486,7 +486,7 @@ st.markdown(
     '<div class="hero-sub">Centenario · Lala | Monitoreo estratégico</div></div></div>',
     unsafe_allow_html=True)
 with st.sidebar:
-    st.header('Casanova 2.0')
+    st.header('Casanova')
     st.caption('Panel integral de unidades')
     page='Dashboard'
     if st.button('Actualizar base maestra',use_container_width=True):
