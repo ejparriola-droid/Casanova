@@ -6,7 +6,6 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
-import altair as alt
 import html
 import requests
 import streamlit as st
@@ -21,6 +20,7 @@ st.markdown('''<style>
 .stApp {color:var(--text-color)} .stApp [data-testid="stMain"] {color:var(--text-color)} .block-container{max-width:1500px;padding-top:2rem} .hero{background:#203668;color:white;padding:20px;border-radius:14px;margin-bottom:15px}.hero b{color:#ffbf00;font-size:26px}.hero h2{color:white;margin:0;font-size:22px} div[data-testid="stMetric"]{background:white;border:1px solid #dce4ee;border-radius:12px;padding:14px} div[data-testid="stMetric"] *{color:#17365d} .stButton button{min-height:48px;white-space:normal} .stButton button[kind="primary"]{background:#203668;color:white;border:2px solid #ffbf00} @media(max-width:700px){.block-container{padding:1rem}.hero h2{font-size:17px}div[data-testid="stHorizontalBlock"]{flex-wrap:wrap}div[data-testid="stColumn"]{min-width:140px!important;flex:1 1 140px!important}}
  
 .stApp, [data-testid="stMain"] {background:#f4f7fb!important;color:#17365d!important} [data-testid="stSidebar"]{background:#e8eef7!important} [data-testid="stHeader"]{background:#f4f7fb!important} .stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label{color:#17365d} .hero h2{color:white!important} .kpi{background:white;border:1px solid #dbe4ef;border-radius:14px;padding:15px;min-height:112px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px #17365d0b}.kpi.active{border:3px solid #e5b500;background:#fff9e6}.kpi .num{font-size:32px;font-weight:800;color:#203668;line-height:1.2}.kpi .lbl{font-size:14px;font-weight:700;color:#203668}.kpi small{color:#53657b}.kpi svg{width:58px;flex-shrink:0}.stButton button[kind="secondary"]{background:white;color:#17365d;border:1px solid #b7c6d9}.stButton button[kind="primary"]{color:white!important}.stButton button[kind="primary"] p{color:white!important}
+.base-notice{background:#fff4ce!important;color:#503b00!important;border:1px solid #e5c45a;border-radius:9px;padding:14px 18px;margin:8px 0 16px;font-weight:600;line-height:1.5}
 </style>''',unsafe_allow_html=True)
 
 def norm(x):
@@ -89,7 +89,7 @@ with st.sidebar:
     if st.button('Cerrar sesión'): st.session_state.clear(); st.rerun()
 try: raw,refs=load_local(BASE.stat().st_mtime)
 except Exception as e: st.error(f'Error al leer concentrado.xlsx: {e}'); st.stop()
-if 'api' not in st.session_state: st.warning('Usando concentrado local. Actualiza la base maestra para consultar el almacén y estatus actuales.')
+if 'api' not in st.session_state: st.markdown('<div class="base-notice">⚠ Usando concentrado local. Actualiza la base maestra para consultar el almacén y estatus actuales.</div>',unsafe_allow_html=True)
 
 M=['Mantenimiento.FOLIO','Mantenimiento.FECHA DE CREACION DEL FOLIO','Mantenimiento.ESTATUS DEL FOLIO','Mantenimiento.PROVEEDOR','Mantenimiento.dias']
 G=['Gestoria','Estatus poliza','Piso','Gestorías1.Folio','Gestorías1.Fecha de creación','Gestorías1.Estado de atención','Gestorías1.Conceptos','Gestorías1.Personalizado']
@@ -214,9 +214,6 @@ else:
     st.subheader('Antigüedad en piso'); d=cards(d,page+'days',[('Todas',pd.Series(True,index=d.index))]+[(n,d['Antigüedad']==n) for n in ['Normal','Alerta','Crítica','Sin información']])
     st.subheader('Conos de identificación'); st.caption('Una unidad puede tener varios conos. Los indicadores cuentan series únicas, no folios.')
     icons=dict(zip(COLORS,['🟢','🔴','🟡','🩷','🟠','🔵','⚫','⚪']))
-    if not d.empty:
-        chart=pd.DataFrame({'Cono':list(COLORS),'Unidades':[int(d['_'+c].sum()) for c in COLORS]})
-        st.altair_chart(alt.Chart(chart).mark_bar(cornerRadiusEnd=5).encode(x=alt.X('Unidades:Q',title='Unidades únicas'),y=alt.Y('Cono:N',sort=list(COLORS),title=None),color=alt.Color('Cono:N',scale=alt.Scale(domain=list(COLORS),range=list(COLORS.values())),legend=None),tooltip=['Cono','Unidades']).properties(height=300),use_container_width=True)
     d=cards(d,page+'cones',[('Todas',pd.Series(True,index=d.index))]+[(icons[c]+' '+c,d['_'+c]) for c in COLORS])
     if st.session_state.get(page+'cones'+'selected')=='⚫ Negro':
         st.subheader('Zoom de seminuevos'); d=cards(d,page+'zoom',[('Todas',pd.Series(True,index=d.index)),('Sin pendientes conocidos',~d[['_'+c for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']]].any(axis=1))]+[(c,d['_'+c]) for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']])
