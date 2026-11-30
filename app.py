@@ -446,7 +446,7 @@ def table(df,name):
     d=view(df); st.dataframe(d,hide_index=True,use_container_width=True); st.download_button('Descargar Excel',excel(d),name+'.xlsx',key='download_'+name)
 
 user = 'Casanova'
-password = 'Casanova.50'
+password = 'Casanova.50-'
 if not st.session_state.get('auth'):
     st.markdown("""<style>
     .block-container{max-width:460px!important;padding-top:clamp(32px,10vh,110px)!important;padding-left:20px!important;padding-right:20px!important}
