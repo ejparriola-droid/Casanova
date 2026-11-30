@@ -487,7 +487,7 @@ def load_local(mtime):
 def fetch():
     response=requests.get(API,timeout=(10,90)); response.raise_for_status()
     a=clean(pd.read_excel(io.BytesIO(response.content)))
-    aliases={'LINEA':['Linea'],'UNIDAD NEGOCIO':['Unidad de Negocio'],'NOMBRE DEL CLIENTE':['Nombre Cliente'],'ALMACÉN':['Almacen']}
+    aliases={'Marca':['MARCA VEHICULO','MARCA DEL VEHICULO','Marca vehículo'],'LINEA':['Linea'],'UNIDAD NEGOCIO':['Unidad de Negocio'],'NOMBRE DEL CLIENTE':['Nombre Cliente'],'ALMACÉN':['Almacen']}
     for c in GENERAL:
         for alias in [c]+aliases.get(c,[]):
             if any(norm(x)==norm(alias) for x in a): a[c]=col(a,alias); break
@@ -501,9 +501,11 @@ def fetch():
     return a.drop_duplicates('_id')
 
 st.markdown('<div class="hero"><b>CASANOVA</b><h2>CONTROL DE UNIDADES EN PISO</h2>Centenario · Lala | Monitoreo estratégico</div>',unsafe_allow_html=True)
+q=key(st.text_input('Buscar unidad por serie o placa',placeholder='Escribe la serie o placa completa o parcial',key='global_search'))
 with st.sidebar:
     st.header('Casanova 2.0')
-    page=st.radio('Menú',['Dashboard','Control de conos','Consultar unidad','Refacciones','Seminuevos'])
+    st.caption('Panel integral de unidades')
+    page='Dashboard'
     if st.button('Actualizar base maestra',use_container_width=True):
         try:
             with st.spinner('Descargando y validando API...'): fresh=fetch()
@@ -532,6 +534,8 @@ def build(raw,refs,api):
         g=groups.get(i,raw.iloc[:0]); a=ag.get(i,pd.DataFrame()); r=rg.get(i,refs.iloc[:0]); row={'_id':i,'_known':not g.empty}
         for c in GENERAL:
             row[c]=first(a,c) if not a.empty and any(norm(x)==norm(c) for x in a) else first(g,c)
+        if not present(row['Marca']):
+            row['Marca']=next((v for v in [first(g,'Marca'),first(g,'Marca vehículo'),first(g,'Marca del vehículo'),first(r,'Marca')] if present(v)),None)
         days=pd.to_numeric(col(g,'DÍAS EN PISO'),errors='coerce'); row['DÍAS EN PISO']=days.max() if not days.empty else float('nan')
         d=row['DÍAS EN PISO']; row['Antigüedad']='Sin información' if pd.isna(d) else 'Crítica' if d>=60 else 'Alerta' if d>=30 else 'Normal'
         wh=' '.join(norm(row['ALMACÉN']).split()); row['Patio']={'CENTENARIO':'Centenario','CENTENARIO 2':'Lala','LALA':'Lala'}.get(wh,'Otro')
@@ -552,7 +556,7 @@ if 'api' in st.session_state: units.loc[missing,'Patio confirmado']='No confirma
 pool=units[units['Patio confirmado'].isin(['Centenario','Lala'])].copy()
 if 'api' in st.session_state and missing.any(): st.caption(f'{int(missing.sum())} series no encontradas en API: consultables, excluidas de totales actuales.')
 
-def show_unit(i):
+def show_unit(i, context='principal'):
     row=units.loc[units['_id']==i].iloc[0]; g,r,red,b=details[i]
     st.subheader(f"{row['PLACA'] or 'Sin placa'} | {row['LINEA'] or ''} {row['MODELO'] or ''}")
     st.metric('Días en piso','Sin información' if pd.isna(row['DÍAS EN PISO']) else int(row['DÍAS EN PISO']))
@@ -561,10 +565,6 @@ def show_unit(i):
     titulo_seccion("Información general")
     for start in range(0,len(GENERAL),3):
         mostrar_tarjetas([("b" if c=="ESTATUS" else "t",c,valor_visible(row[c])) for c in GENERAL[start:start+3]])
-    titulo_seccion("Información operativa y GPS")
-    extra=["PLATAFORMA","¿REPORTA?","EVENTO GPS","UBICACIÓN","LATITUD","LONGITUD","TÉCNICO","FECHA CUADRE","FECHA DE INGRESO","OBSERVACIONES"]
-    for start in range(0,len(extra),3):
-        mostrar_tarjetas([("t",c,valor_visible(first(g,c))) for c in extra[start:start+3]])
     for c in COLORS:
         if not row['_'+c]: continue
         st.markdown(f'<h3 style="color:{COLORS[c]}">● {c} — {LABELS[c]}</h3>',unsafe_allow_html=True)
@@ -576,19 +576,20 @@ def show_unit(i):
     if not g.empty:
         with st.expander('Información adicional del concentrado'): st.dataframe(view(g),hide_index=True,use_container_width=True)
     ficha=view(pd.DataFrame([row]))
-    st.download_button('Descargar ficha completa (Excel)',a_excel_bytes({'Unidad':ficha,'Procesos':view(g),'Refacciones':view(r)}),f'{i}.xlsx',key='ficha_'+i)
-    st.download_button('Descargar ficha (CSV)',ficha.to_csv(index=False).encode('utf-8-sig'),f'{i}.csv',key='csv_'+i)
+    st.download_button('Descargar ficha completa (Excel)',a_excel_bytes({'Unidad':ficha,'Procesos':view(g),'Refacciones':view(r)}),f'{i}.xlsx',key='ficha_'+context+i)
+    st.download_button('Descargar ficha (CSV)',ficha.to_csv(index=False).encode('utf-8-sig'),f'{i}.csv',key='csv_'+context+i)
 
 def choose_unit(df,k):
     if df.empty: return
     options={r['_id']:f"{r['PLACA'] or 'Sin placa'} | {r['SERIE']} | {r['LINEA'] or ''}" for _,r in df.iterrows()}
     selected=st.selectbox('Consultar detalle de unidad',list(options),format_func=options.get,key='unit_'+k,index=None,placeholder='Selecciona una unidad')
-    if selected: show_unit(selected)
+    if selected: show_unit(selected,k)
 
 def filters(df,k):
     c1,c2,c3=st.columns(3)
     with c1: patio=st.selectbox('Patio',['Todos','Centenario','Lala'],key=k+'patio')
-    with c2: age=st.selectbox('Antigüedad',['Todas','Normal','Alerta','Crítica','Sin información'],key=k+'age')
+    rangos={'Todas':'Todas','Normal':'0 a 29 días','Alerta':'30 a 59 días','Crítica':'60 días o más','Sin información':'Sin información'}
+    with c2: age=st.selectbox('Antigüedad',list(rangos),format_func=rangos.get,key=k+'age')
     with c3: cone=st.selectbox('Cono',['Todos',*COLORS],key=k+'cone')
     if patio!='Todos': df=df[df['Patio']==patio]
     if age!='Todas': df=df[df['Antigüedad']==age]
@@ -610,6 +611,8 @@ def cards(df,k,items):
                 svg=f'<svg viewBox="0 0 80 80"><path d="M8 54L38 37L74 55L43 76Z" fill="{color}"/><path d="M29 10L47 10L62 54L41 68L17 54Z" fill="{color}"/><path d="M29 10L38 16L41 68L17 54Z" fill="white" opacity=".22"/><ellipse cx="38" cy="10" rx="9" ry="4" fill="{color}"/><ellipse cx="38" cy="10" rx="5" ry="2" fill="black" opacity=".35"/></svg>' if colorname and k.endswith('cones') and colorname!='Sin información' else ''
                 label=colorname or ('TOTAL DE UNIDADES' if name=='Todas' and k.endswith('total') else name)
                 desc=LABELS.get(colorname,'Series únicas') if k.endswith('cones') else 'Series únicas'
+                if k.endswith('days'):
+                    desc = {'Todas': 'Total de unidades', 'Normal': 'De 0 a 29 días', 'Alerta': 'De 30 a 59 días', 'Crítica': '60 días o más', 'Sin información': 'Sin registro de días'}.get(name, 'Series únicas') + ' · Series únicas'
                 st.markdown(f'<div class="kpi {"active" if selected==name else ""}">{svg}<div><div class="lbl">{html.escape(label.upper())}</div><div class="num">{int(mask.sum()):,}</div><small>{html.escape(desc)}</small></div></div>',unsafe_allow_html=True)
                 if st.button('✓ Seleccionado' if selected==name else 'Consultar unidades',key=k+name,type='primary' if selected==name else 'secondary',use_container_width=True): st.session_state[state]=name; st.rerun()
     st.caption('Indicador seleccionado: '+selected)
@@ -620,8 +623,7 @@ def list_units(df,k):
     cols=['PLACA','SERIE','Marca','LINEA','MODELO','ALMACÉN','ESTATUS','SUBESTATUS','DÍAS EN PISO','Conos','Folios mantenimiento','Folios WS','Folios gestoría','Referencia siniestro','Folios refacciones']
     st.write(f'**{len(df)} unidades únicas**'); table(df[cols].sort_values('DÍAS EN PISO',ascending=False),k); choose_unit(df,k)
 
-if page=='Consultar unidad':
-    q=st.text_input('Placa o serie completa o parcial'); q=key(q)
+if q:
     if q:
         found=units[units['SERIE'].map(key).str.contains(q,regex=False)|units['PLACA'].map(key).str.contains(q,regex=False)]
         if len(found)==1:
@@ -631,70 +633,70 @@ if page=='Consultar unidad':
             show_unit(ident)
         elif found.empty: st.info('No se encontró la unidad')
         else: choose_unit(found,'search')
-    else:
-        st.info('Escribe una placa o serie para consultar sus conos y folios.')
-        recent=st.session_state.get('recientes',[])
-        if recent:
-            st.subheader('Consultadas recientemente')
+else:
+    recent=st.session_state.get('recientes',[])
+    if recent:
+        with st.expander('Consultas recientes'):
             choose_unit(units[units['_id'].isin(recent)],'recent')
-elif page=='Refacciones':
-    d=filters(pool,'ref'); r=refs[refs['_id'].isin(d['_id'])].copy(); talleres=sorted(col(r,'Taller').dropna().astype(str).unique()); t=st.multiselect('Taller',talleres)
+st.divider()
+st.header('Dashboard general')
+d=filters(pool,page)
+st.subheader('Total de unidades en piso')
+allmask=pd.Series(True,index=d.index)
+comparativo=d.copy()
+d=cards(d,page+'total',[('Todas',allmask),('Centenario',d['Patio']=='Centenario'),('Lala',d['Patio']=='Lala')])
+st.subheader('Comparativo Centenario y Lala')
+st.caption('Presiona una barra para filtrar los indicadores y el listado por patio. Usa Limpiar selección para volver al total.')
+if not comparativo.empty:
+    chart_data=comparativo['Patio'].value_counts().reindex(['Centenario','Lala'],fill_value=0).rename_axis('Patio').reset_index(name='Unidades')
+    total=max(1,int(chart_data['Unidades'].sum()))
+    chart_data['Porcentaje']=chart_data['Unidades']/total
+    chart_data['Etiqueta']=chart_data.apply(lambda r: f"{r['Unidades']:,}  ({r['Porcentaje']:.1%})",axis=1)
+    activo=st.session_state.get(page+'totalselected','Todas')
+    chart_data['Opacidad']=chart_data['Patio'].map(lambda p: 1.0 if activo in ('Todas',p) else 0.45)
+    chart_key=page+'patio_chart'
+    def seleccionar_patio():
+        evento=st.session_state.get(chart_key,{})
+        puntos=evento.get('selection',{}).get('patio_click',[])
+        if puntos and puntos[0].get('Patio') in ('Centenario','Lala'):
+            st.session_state[page+'totalselected']=puntos[0]['Patio']
+    pick=alt.selection_point(name='patio_click',fields=['Patio'],on='click',toggle=False,clear=False)
+    base=alt.Chart(chart_data).encode(y=alt.Y('Patio:N',sort=['Centenario','Lala'],title=None,axis=alt.Axis(labelFontSize=16,labelFontWeight='bold',labelColor='#17365D',labelPadding=12,ticks=False,domain=False)))
+    x=alt.X('Unidades:Q',title=None,axis=None,scale=alt.Scale(domain=[0,max(1,int(chart_data['Unidades'].max()))*1.65]))
+    bars=base.mark_bar(cornerRadiusEnd=8,size=36,cursor='pointer').encode(x=x,color=alt.Color('Patio:N',legend=None,scale=alt.Scale(domain=['Centenario','Lala'],range=['#174A7E','#D9A500'])),opacity=alt.Opacity('Opacidad:Q',scale=None,legend=None),tooltip=[alt.Tooltip('Patio:N'),alt.Tooltip('Unidades:Q'),alt.Tooltip('Porcentaje:Q',format='.1%')]).add_params(pick)
+    labels=base.mark_text(align='left',dx=9,fontSize=16,fontWeight='bold',color='#17365D',cursor='pointer').encode(x=x,text='Etiqueta:N')
+    st.altair_chart((bars+labels).properties(height=150).configure_view(stroke=None).configure(background='#F4F7FB'),use_container_width=True,theme=None,key=chart_key,on_select=seleccionar_patio,selection_mode='patio_click')
+else:
+    st.info('Sin unidades para estos filtros')
+st.subheader('Antigüedad en piso'); d=cards(d,page+'days',[('Todas',pd.Series(True,index=d.index))]+[(n,d['Antigüedad']==n) for n in ['Normal','Alerta','Crítica','Sin información']])
+st.subheader('Conos de identificación'); st.caption('Una unidad puede tener varios conos. Los indicadores cuentan series únicas, no folios.')
+icons=dict(zip(COLORS,['🟢','🔴','🟡','🩷','🟠','🔵','⚫','⚪']))
+d=cards(d,page+'cones',[('Todas',pd.Series(True,index=d.index))]+[(icons[c]+' '+c,d['_'+c]) for c in COLORS])
+if st.session_state.get(page+'cones'+'selected')=='⚫ Negro':
+    st.subheader('Zoom de seminuevos'); d=cards(d,page+'zoom',[('Todas',pd.Series(True,index=d.index)),('Sin pendientes conocidos',~d[['_'+c for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']]].any(axis=1))]+[(c,d['_'+c]) for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']])
+titulo_seccion("Panorama de procesos")
+process_masks={
+    "Gestoría":d["_Amarillo"],
+    "Mantenimiento":d["Folios mantenimiento"].ne("") | d["_Azul"],
+    "Ziga Talleres":d["Folios WS"].ne(""),
+    "Siniestros":d["_Rosa"],
+    "Refacciones":d["_Naranja"],
+}
+count=pd.DataFrame(process_masks,index=d.index).sum(axis=1)
+d=cards(d,page+"process",[("Todas",pd.Series(True,index=d.index)),("Con pendientes",count.gt(0)),("Sin pendientes confirmados",count.eq(0)&~d["_Sin información"]),("Dos o más procesos",count.ge(2))]+list(process_masks.items()))
+titulo_seccion("Reporte ejecutivo")
+summary=pd.DataFrame([("Total",len(d)),*[(c,int(d["_"+c].sum())) for c in COLORS]],columns=["Indicador","Unidades"])
+sheets={"Resumen":summary,"Por estatus":d["ESTATUS"].value_counts().rename_axis("Estatus").reset_index(name="Unidades"),"Unidades":view(d)}
+for c in COLORS:
+    sheets[c]=view(d[d["_"+c]])
+sheets["Procesos"]=view(raw[col(raw,"SERIE").map(key).isin(d["_id"])])
+sheets["Solicitudes"]=view(refs[refs["_id"].isin(d["_id"])])
+st.download_button("Descargar reporte ejecutivo (Excel)",a_excel_bytes(sheets),"reporte_ejecutivo.xlsx",key=page+"exec")
+list_units(d,page)
+
+with st.expander('Refacciones solicitadas de las unidades filtradas'):
+    r=refs[refs['_id'].isin(d['_id'])].copy(); talleres=sorted(col(r,'Taller').dropna().astype(str).unique()); t=st.multiselect('Taller',talleres,key='ref_taller')
     if t: r=r[col(r,'Taller').astype(str).isin(t)]
     r['Días desde solicitud']=(pd.Timestamp.now(tz='America/Mexico_City').tz_localize(None).normalize()-pd.to_datetime(col(r,'Fecha de Alta'),errors='coerce',dayfirst=True).dt.normalize()).dt.days
     c=st.columns(3); c[0].metric('Unidades',r['_id'].nunique()); c[1].metric('Folios WS',len(vals(r,'Folio WS'))); c[2].metric('Cantidad solicitada',pd.to_numeric(col(r,'Cantidad'),errors='coerce').sum()); table(r,'refacciones'); choose_unit(d[d['_id'].isin(r['_id'])],'ref')
-else:
-    d=filters(pool,page)
-    if page=='Seminuevos': d=d[d['_Negro']]
-    st.subheader('Total de unidades en piso' if page!='Seminuevos' else 'Unidades seminuevas')
-    allmask=pd.Series(True,index=d.index)
-    comparativo=d.copy()
-    d=cards(d,page+'total',[('Todas',allmask),('Centenario',d['Patio']=='Centenario'),('Lala',d['Patio']=='Lala')])
-    st.subheader('Comparativo Centenario y Lala')
-    st.caption('Presiona una barra para filtrar los indicadores y el listado por patio. Usa Limpiar selección para volver al total.')
-    if not comparativo.empty:
-        chart_data=comparativo['Patio'].value_counts().reindex(['Centenario','Lala'],fill_value=0).rename_axis('Patio').reset_index(name='Unidades')
-        total=max(1,int(chart_data['Unidades'].sum()))
-        chart_data['Porcentaje']=chart_data['Unidades']/total
-        chart_data['Etiqueta']=chart_data.apply(lambda r: f"{r['Unidades']:,}  ({r['Porcentaje']:.1%})",axis=1)
-        activo=st.session_state.get(page+'totalselected','Todas')
-        chart_data['Opacidad']=chart_data['Patio'].map(lambda p: 1.0 if activo in ('Todas',p) else 0.45)
-        chart_key=page+'patio_chart'
-        def seleccionar_patio():
-            evento=st.session_state.get(chart_key,{})
-            puntos=evento.get('selection',{}).get('patio_click',[])
-            if puntos and puntos[0].get('Patio') in ('Centenario','Lala'):
-                st.session_state[page+'totalselected']=puntos[0]['Patio']
-        pick=alt.selection_point(name='patio_click',fields=['Patio'],on='click',toggle=False,clear=False)
-        base=alt.Chart(chart_data).encode(y=alt.Y('Patio:N',sort=['Centenario','Lala'],title=None,axis=alt.Axis(labelFontSize=16,labelFontWeight='bold',labelColor='#17365D',labelPadding=12,ticks=False,domain=False)))
-        x=alt.X('Unidades:Q',title=None,axis=None,scale=alt.Scale(domain=[0,max(1,int(chart_data['Unidades'].max()))*1.65]))
-        bars=base.mark_bar(cornerRadiusEnd=8,size=36,cursor='pointer').encode(x=x,color=alt.Color('Patio:N',legend=None,scale=alt.Scale(domain=['Centenario','Lala'],range=['#174A7E','#D9A500'])),opacity=alt.Opacity('Opacidad:Q',scale=None,legend=None),tooltip=[alt.Tooltip('Patio:N'),alt.Tooltip('Unidades:Q'),alt.Tooltip('Porcentaje:Q',format='.1%')]).add_params(pick)
-        labels=base.mark_text(align='left',dx=9,fontSize=16,fontWeight='bold',color='#17365D',cursor='pointer').encode(x=x,text='Etiqueta:N')
-        st.altair_chart((bars+labels).properties(height=150).configure_view(stroke=None).configure(background='#F4F7FB'),use_container_width=True,theme=None,key=chart_key,on_select=seleccionar_patio,selection_mode='patio_click')
-    else:
-        st.info('Sin unidades para estos filtros')
-    st.subheader('Antigüedad en piso'); d=cards(d,page+'days',[('Todas',pd.Series(True,index=d.index))]+[(n,d['Antigüedad']==n) for n in ['Normal','Alerta','Crítica','Sin información']])
-    st.subheader('Conos de identificación'); st.caption('Una unidad puede tener varios conos. Los indicadores cuentan series únicas, no folios.')
-    icons=dict(zip(COLORS,['🟢','🔴','🟡','🩷','🟠','🔵','⚫','⚪']))
-    d=cards(d,page+'cones',[('Todas',pd.Series(True,index=d.index))]+[(icons[c]+' '+c,d['_'+c]) for c in COLORS])
-    if st.session_state.get(page+'cones'+'selected')=='⚫ Negro':
-        st.subheader('Zoom de seminuevos'); d=cards(d,page+'zoom',[('Todas',pd.Series(True,index=d.index)),('Sin pendientes conocidos',~d[['_'+c for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']]].any(axis=1))]+[(c,d['_'+c]) for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']])
-    titulo_seccion("Panorama de procesos")
-    process_masks={
-        "Gestoría":d["_Amarillo"],
-        "Mantenimiento":d["Folios mantenimiento"].ne("") | d["_Azul"],
-        "Ziga Talleres":d["Folios WS"].ne(""),
-        "Siniestros":d["_Rosa"],
-        "Refacciones":d["_Naranja"],
-    }
-    count=pd.DataFrame(process_masks,index=d.index).sum(axis=1)
-    d=cards(d,page+"process",[("Todas",pd.Series(True,index=d.index)),("Con pendientes",count.gt(0)),("Sin pendientes confirmados",count.eq(0)&~d["_Sin información"]),("Dos o más procesos",count.ge(2))]+list(process_masks.items()))
-    titulo_seccion("Reporte ejecutivo")
-    summary=pd.DataFrame([("Total",len(d)),*[(c,int(d["_"+c].sum())) for c in COLORS]],columns=["Indicador","Unidades"])
-    sheets={"Resumen":summary,"Por estatus":d["ESTATUS"].value_counts().rename_axis("Estatus").reset_index(name="Unidades"),"Unidades":view(d)}
-    for c in COLORS:
-        sheets[c]=view(d[d["_"+c]])
-    sheets["Procesos"]=view(raw[col(raw,"SERIE").map(key).isin(d["_id"])])
-    sheets["Solicitudes"]=view(refs[refs["_id"].isin(d["_id"])])
-    st.download_button("Descargar reporte ejecutivo (Excel)",a_excel_bytes(sheets),"reporte_ejecutivo.xlsx",key=page+"exec")
-    list_units(d,page)
 st.caption('Casanova | Clasificación digital basada en registros disponibles; no confirma la colocación física de conos.')
