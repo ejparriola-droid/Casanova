@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
+import altair as alt
 import html
 import requests
 import streamlit as st
@@ -110,7 +111,7 @@ def build(raw,refs,api):
             row[c]=first(a,c) if not a.empty and any(norm(x)==norm(c) for x in a) else first(g,c)
         days=pd.to_numeric(col(g,'DÍAS EN PISO'),errors='coerce'); row['DÍAS EN PISO']=days.max() if not days.empty else float('nan')
         d=row['DÍAS EN PISO']; row['Antigüedad']='Sin información' if pd.isna(d) else 'Crítica' if d>=60 else 'Alerta' if d>=30 else 'Normal'
-        wh=norm(row['ALMACÉN']); row['Patio']='Centenario' if 'CENTENARIO' in wh else 'Lala' if re.search(r'\bLALA\b',wh) else 'Otro'
+        wh=' '.join(norm(row['ALMACÉN']).split()); row['Patio']={'CENTENARIO':'Centenario','CENTENARIO 2':'Lala','LALA':'Lala'}.get(wh,'Otro')
         blue=col(g,'Mantenimiento.PROVEEDOR').map(hyp); red=g.loc[~blue]; b=g.loc[blue]
         flags={'Rojo':anyval(red,M) or anyval(g,[Z[0]]),'Azul':bool(blue.any()),'Amarillo':anyval(g,['Gestorías1.Folio']),'Rosa':anyval(g,S[1:]),'Naranja':not r.empty,'Negro':'SEMINUEVO' in norm(row['UNIDAD NEGOCIO']),'Sin información':g.empty}
         flags['Verde']=not any(flags.values()); row.update({'_'+c:v for c,v in flags.items()}); row['Conos']=' · '.join(c for c in COLORS if flags[c]); row['Folios mantenimiento']=', '.join(vals(g,M[0])); row['Folios WS']=', '.join(vals(g,Z[0])); row['Folios gestoría']=', '.join(vals(g,'Gestorías1.Folio')); row['Referencia siniestro']=', '.join(vals(g,'Siniestro')); row['Folios refacciones']=', '.join(vals(r,'Folio WS')); details[i]=(g,r,red,b)
@@ -208,7 +209,11 @@ else:
     d=cards(d,page+'total',[('Todas',allmask),('Centenario',d['Patio']=='Centenario'),('Lala',d['Patio']=='Lala')])
     st.subheader('Comparativo Centenario y Lala')
     if not d.empty:
-        st.bar_chart(pd.crosstab(d['Patio'],d['Antigüedad']).reindex(['Centenario','Lala'],fill_value=0))
+        chart_data=d['Patio'].value_counts().reindex(['Centenario','Lala'],fill_value=0).rename_axis('Patio').reset_index(name='Unidades')
+        base=alt.Chart(chart_data).encode(y=alt.Y('Patio:N',sort=['Centenario','Lala'],title=None,axis=alt.Axis(labelFontWeight='bold',labelColor='#203668')))
+        bars=base.mark_bar(cornerRadiusEnd=6,size=24).encode(x=alt.X('Unidades:Q',title=None,axis=None),color=alt.Color('Patio:N',legend=None,scale=alt.Scale(domain=['Centenario','Lala'],range=['#174A7E','#E5B500'])),tooltip=['Patio:N','Unidades:Q'])
+        labels=base.mark_text(align='left',dx=7,fontWeight='bold',color='#203668').encode(x='Unidades:Q',text='Unidades:Q')
+        st.altair_chart((bars+labels).properties(height=110,padding={'right':40}).configure_view(strokeWidth=0).configure(background='transparent'),use_container_width=True,theme=None)
     else:
         st.info('Sin unidades para estos filtros')
     st.subheader('Antigüedad en piso'); d=cards(d,page+'days',[('Todas',pd.Series(True,index=d.index))]+[(n,d['Antigüedad']==n) for n in ['Normal','Alerta','Crítica','Sin información']])
