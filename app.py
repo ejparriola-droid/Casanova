@@ -501,7 +501,6 @@ def fetch():
     return a.drop_duplicates('_id')
 
 st.markdown('<div class="hero"><b>CASANOVA</b><h2>CONTROL DE UNIDADES EN PISO</h2>Centenario · Lala | Monitoreo estratégico</div>',unsafe_allow_html=True)
-q=key(st.text_input('Buscar unidad por serie o placa',placeholder='Escribe la serie o placa completa o parcial',key='global_search'))
 with st.sidebar:
     st.header('Casanova 2.0')
     st.caption('Panel integral de unidades')
@@ -623,28 +622,34 @@ def list_units(df,k):
     cols=['PLACA','SERIE','Marca','LINEA','MODELO','ALMACÉN','ESTATUS','SUBESTATUS','DÍAS EN PISO','Conos','Folios mantenimiento','Folios WS','Folios gestoría','Referencia siniestro','Folios refacciones']
     st.write(f'**{len(df)} unidades únicas**'); table(df[cols].sort_values('DÍAS EN PISO',ascending=False),k); choose_unit(df,k)
 
-if q:
+# Reservar espacios para conservar los filtros conectados con los totales.
+resumen_superior=st.container()
+consulta_superior=st.container()
+with consulta_superior:
+    q=key(st.text_input('Buscar unidad por serie o placa',placeholder='Escribe la serie o placa completa o parcial',key='global_search'))
     if q:
-        found=units[units['SERIE'].map(key).str.contains(q,regex=False)|units['PLACA'].map(key).str.contains(q,regex=False)]
-        if len(found)==1:
-            recent=st.session_state.get('recientes',[])
-            ident=found.iloc[0]['_id']
-            st.session_state['recientes']=[ident]+[x for x in recent if x!=ident][:4]
-            show_unit(ident)
-        elif found.empty: st.info('No se encontró la unidad')
-        else: choose_unit(found,'search')
-else:
-    recent=st.session_state.get('recientes',[])
-    if recent:
-        with st.expander('Consultas recientes'):
-            choose_unit(units[units['_id'].isin(recent)],'recent')
+        if q:
+            found=units[units['SERIE'].map(key).str.contains(q,regex=False)|units['PLACA'].map(key).str.contains(q,regex=False)]
+            if len(found)==1:
+                recent=st.session_state.get('recientes',[])
+                ident=found.iloc[0]['_id']
+                st.session_state['recientes']=[ident]+[x for x in recent if x!=ident][:4]
+                show_unit(ident)
+            elif found.empty: st.info('No se encontró la unidad')
+            else: choose_unit(found,'search')
+    else:
+        recent=st.session_state.get('recientes',[])
+        if recent:
+            with st.expander('Consultas recientes'):
+                choose_unit(units[units['_id'].isin(recent)],'recent')
 st.divider()
 st.header('Dashboard general')
 d=filters(pool,page)
-st.subheader('Total de unidades en piso')
-allmask=pd.Series(True,index=d.index)
-comparativo=d.copy()
-d=cards(d,page+'total',[('Todas',allmask),('Centenario',d['Patio']=='Centenario'),('Lala',d['Patio']=='Lala')])
+with resumen_superior:
+    st.subheader('Total de unidades en piso')
+    allmask=pd.Series(True,index=d.index)
+    comparativo=d.copy()
+    d=cards(d,page+'total',[('Todas',allmask),('Centenario',d['Patio']=='Centenario'),('Lala',d['Patio']=='Lala')])
 st.subheader('Comparativo Centenario y Lala')
 st.caption('Presiona una barra para filtrar los indicadores y el listado por patio. Usa Limpiar selección para volver al total.')
 if not comparativo.empty:
