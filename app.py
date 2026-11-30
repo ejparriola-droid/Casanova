@@ -45,14 +45,36 @@ def table(df,name):
     d=view(df); st.dataframe(d,hide_index=True,use_container_width=True); st.download_button('Descargar Excel',excel(d),name+'.xlsx',key='download_'+name)
 
 user = 'Casanova'
-password = 'Casanova.50'
+password = 'Casanova.50-'
 if not st.session_state.get('auth'):
-    st.title('CASANOVA | Control de unidades')
+    st.markdown("""<style>
+    .block-container{max-width:460px!important;padding-top:clamp(32px,10vh,110px)!important;padding-left:20px!important;padding-right:20px!important}
+    [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"]{display:none!important}
+    .login-brand{background:#203668;border-radius:18px 18px 0 0;padding:30px 20px;text-align:center;border-bottom:5px solid #ffbf00}
+    .login-brand .wordmark{font-size:34px;font-weight:800;letter-spacing:1px;color:white}
+    .login-brand .wordmark span{color:#ffbf00}
+    .login-brand .subtitle{color:white;font-size:14px;margin-top:10px}
+    [data-testid="stForm"]{background:white!important;border:1px solid #dbe4ef!important;border-radius:14px!important;padding:24px!important;box-shadow:0 8px 28px #17365d12}
+    [data-testid="stTextInput"] [data-baseweb="input"], [data-testid="stTextInput"] [data-baseweb="base-input"], [data-testid="stTextInput"] input{background:#f4f7fb!important;color:#17365d!important;caret-color:#17365d!important}
+    [data-testid="stTextInput"] button{background:#f4f7fb!important;color:#17365d!important}
+    [data-testid="stTextInput"] svg{fill:#17365d!important}
+    [data-testid="stFormSubmitButton"] button{background:#203668!important;color:white!important;border:1px solid #203668!important;min-height:48px;border-radius:9px!important}
+    [data-testid="stFormSubmitButton"] button p{color:white!important;font-weight:700}
+    .login-footer{text-align:center;color:#53657b;font-size:12px;margin-top:12px}
+    </style><div class="login-brand"><div class="wordmark">CASANO<span>VA</span></div><div class="subtitle">CONTROL DE UNIDADES EN PISO<br>Centenario · Lala</div></div>""", unsafe_allow_html=True)
     with st.form('login'):
-        u=st.text_input('Usuario'); p=st.text_input('Contraseña',type='password'); ok=st.form_submit_button('Iniciar sesión')
-    if ok:
-        if hmac.compare_digest(u.strip().encode(),user.encode()) and hmac.compare_digest(p.encode(),password.encode()): st.session_state.auth=True; st.rerun()
-        else: st.error('Credenciales incorrectas')
+        st.subheader('Iniciar sesión')
+        st.caption('Ingresa tus credenciales para continuar.')
+        u=st.text_input('Usuario',placeholder='Escribe tu usuario')
+        p=st.text_input('Contraseña',type='password',placeholder='Escribe tu contraseña')
+        ok=st.form_submit_button('Iniciar sesión',use_container_width=True)
+        if ok:
+            if hmac.compare_digest(u.strip().encode(),user.encode()) and hmac.compare_digest(p.encode(),password.encode()):
+                st.session_state.auth=True
+                st.rerun()
+            else:
+                st.error('Usuario o contraseña incorrectos.')
+    st.markdown('<div class="login-footer">Acceso exclusivo para personal autorizado · Casanova 2.0</div>',unsafe_allow_html=True)
     st.stop()
 
 @st.cache_data(show_spinner=False)
