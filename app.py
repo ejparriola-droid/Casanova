@@ -16,7 +16,7 @@ GENERAL=['Marca','LINEA','MODELO','SERIE','PLACA','UNIDAD NEGOCIO','NOMBRE DEL C
 COLORS={'Verde':'#198754','Rojo':'#dc3545','Amarillo':'#a77900','Rosa':'#d64d91','Naranja':'#e47712','Azul':'#247ce0','Negro':'#20252e','Sin información':'#64748b'}
 LABELS=dict(zip(COLORS,['Disponible según registros','Taller / mantenimiento','Trámites','Siniestros','Refacciones','Hojalatería y pintura','Seminuevos','Procesos no confirmados']))
 st.markdown('''<style>
-.stApp {background:#f4f7fb;color:#17365d} .stApp [data-testid="stMain"] {color:#17365d} .block-container{max-width:1500px;padding-top:2rem} .hero{background:#203668;color:white;padding:20px;border-radius:14px;margin-bottom:15px}.hero b{color:#ffbf00;font-size:26px}.hero h2{color:white;margin:0;font-size:22px} div[data-testid="stMetric"]{background:white;border:1px solid #dce4ee;border-radius:12px;padding:14px} div[data-testid="stMetric"] *{color:#17365d} .stButton button{min-height:48px;white-space:normal} .stButton button[kind="primary"]{background:#203668;color:white;border:2px solid #ffbf00} @media(max-width:700px){.block-container{padding:1rem}.hero h2{font-size:17px}div[data-testid="stHorizontalBlock"]{flex-wrap:wrap}div[data-testid="stColumn"]{min-width:140px!important;flex:1 1 140px!important}}
+.stApp {color:var(--text-color)} .stApp [data-testid="stMain"] {color:var(--text-color)} .block-container{max-width:1500px;padding-top:2rem} .hero{background:#203668;color:white;padding:20px;border-radius:14px;margin-bottom:15px}.hero b{color:#ffbf00;font-size:26px}.hero h2{color:white;margin:0;font-size:22px} div[data-testid="stMetric"]{background:white;border:1px solid #dce4ee;border-radius:12px;padding:14px} div[data-testid="stMetric"] *{color:#17365d} .stButton button{min-height:48px;white-space:normal} .stButton button[kind="primary"]{background:#203668;color:white;border:2px solid #ffbf00} @media(max-width:700px){.block-container{padding:1rem}.hero h2{font-size:17px}div[data-testid="stHorizontalBlock"]{flex-wrap:wrap}div[data-testid="stColumn"]{min-width:140px!important;flex:1 1 140px!important}}
 </style>''',unsafe_allow_html=True)
 
 def norm(x):
@@ -46,7 +46,7 @@ if not st.session_state.get('auth'):
     with st.form('login'):
         u=st.text_input('Usuario'); p=st.text_input('Contraseña',type='password'); ok=st.form_submit_button('Iniciar sesión')
     if ok:
-        if hmac.compare_digest(u.encode(),user.encode()) and hmac.compare_digest(p.encode(),password.encode()): st.session_state.auth=True; st.rerun()
+        if hmac.compare_digest(u.strip().encode(),user.encode()) and hmac.compare_digest(p.encode(),password.encode()): st.session_state.auth=True; st.rerun()
         else: st.error('Credenciales incorrectas')
     st.stop()
 
@@ -196,7 +196,11 @@ else:
     st.subheader('Total de unidades en piso' if page!='Seminuevos' else 'Unidades seminuevas')
     allmask=pd.Series(True,index=d.index)
     d=cards(d,page+'total',[('Todas',allmask),('Centenario',d['Patio']=='Centenario'),('Lala',d['Patio']=='Lala')])
-    st.subheader('Comparativo Centenario y Lala'); st.bar_chart(pd.crosstab(d['Patio'],d['Antigüedad']).reindex(['Centenario','Lala'],fill_value=0)) if not d.empty else st.info('Sin unidades para estos filtros')
+    st.subheader('Comparativo Centenario y Lala')
+    if not d.empty:
+        st.bar_chart(pd.crosstab(d['Patio'],d['Antigüedad']).reindex(['Centenario','Lala'],fill_value=0))
+    else:
+        st.info('Sin unidades para estos filtros')
     st.subheader('Antigüedad en piso'); d=cards(d,page+'days',[('Todas',pd.Series(True,index=d.index))]+[(n,d['Antigüedad']==n) for n in ['Normal','Alerta','Crítica','Sin información']])
     st.subheader('Conos de identificación'); st.caption('Una unidad puede tener varios conos. Los indicadores cuentan series únicas, no folios.')
     icons=dict(zip(COLORS,['🟢','🔴','🟡','🩷','🟠','🔵','⚫','⚪']))
