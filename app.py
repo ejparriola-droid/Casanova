@@ -6,6 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
+import altair as alt
+import html
 import requests
 import streamlit as st
 
@@ -13,10 +15,12 @@ st.set_page_config(page_title='Casanova | Control de unidades', layout='wide')
 API='http://186.96.185.112:4000/api/logUnits/flotaVehicular/download'
 BASE=Path('concentrado.xlsx')
 GENERAL=['Marca','LINEA','MODELO','SERIE','PLACA','UNIDAD NEGOCIO','NOMBRE DEL CLIENTE','ID / Contrato','Contrato Licitacion','Sucursal','GPS','ALMACÉN','ESTATUS','SUBESTATUS']
-COLORS={'Verde':'#198754','Rojo':'#dc3545','Amarillo':'#a77900','Rosa':'#d64d91','Naranja':'#e47712','Azul':'#247ce0','Negro':'#20252e','Sin información':'#64748b'}
+COLORS={'Verde':'#198754','Rojo':'#dc3545','Amarillo':'#e5b500','Rosa':'#d64d91','Naranja':'#e47712','Azul':'#247ce0','Negro':'#20252e','Sin información':'#64748b'}
 LABELS=dict(zip(COLORS,['Disponible según registros','Taller / mantenimiento','Trámites','Siniestros','Refacciones','Hojalatería y pintura','Seminuevos','Procesos no confirmados']))
 st.markdown('''<style>
 .stApp {color:var(--text-color)} .stApp [data-testid="stMain"] {color:var(--text-color)} .block-container{max-width:1500px;padding-top:2rem} .hero{background:#203668;color:white;padding:20px;border-radius:14px;margin-bottom:15px}.hero b{color:#ffbf00;font-size:26px}.hero h2{color:white;margin:0;font-size:22px} div[data-testid="stMetric"]{background:white;border:1px solid #dce4ee;border-radius:12px;padding:14px} div[data-testid="stMetric"] *{color:#17365d} .stButton button{min-height:48px;white-space:normal} .stButton button[kind="primary"]{background:#203668;color:white;border:2px solid #ffbf00} @media(max-width:700px){.block-container{padding:1rem}.hero h2{font-size:17px}div[data-testid="stHorizontalBlock"]{flex-wrap:wrap}div[data-testid="stColumn"]{min-width:140px!important;flex:1 1 140px!important}}
+ 
+.stApp, [data-testid="stMain"] {background:#f4f7fb!important;color:#17365d!important} [data-testid="stSidebar"]{background:#e8eef7!important} [data-testid="stHeader"]{background:#f4f7fb!important} .stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label{color:#17365d} .hero h2{color:white!important} .kpi{background:white;border:1px solid #dbe4ef;border-radius:14px;padding:15px;min-height:112px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px #17365d0b}.kpi.active{border:3px solid #e5b500;background:#fff9e6}.kpi .num{font-size:32px;font-weight:800;color:#203668;line-height:1.2}.kpi .lbl{font-size:14px;font-weight:700;color:#203668}.kpi small{color:#53657b}.kpi svg{width:58px;flex-shrink:0}.stButton button[kind="secondary"]{background:white;color:#17365d;border:1px solid #b7c6d9}.stButton button[kind="primary"]{color:white!important}.stButton button[kind="primary"] p{color:white!important}
 </style>''',unsafe_allow_html=True)
 
 def norm(x):
@@ -108,7 +112,7 @@ def build(raw,refs,api):
         d=row['DÍAS EN PISO']; row['Antigüedad']='Sin información' if pd.isna(d) else 'Crítica' if d>=60 else 'Alerta' if d>=30 else 'Normal'
         wh=norm(row['ALMACÉN']); row['Patio']='Centenario' if 'CENTENARIO' in wh else 'Lala' if re.search(r'\bLALA\b',wh) else 'Otro'
         blue=col(g,'Mantenimiento.PROVEEDOR').map(hyp); red=g.loc[~blue]; b=g.loc[blue]
-        flags={'Rojo':anyval(red,M) or anyval(g,[Z[0]]),'Azul':bool(blue.any()),'Amarillo':anyval(g,G),'Rosa':anyval(g,S),'Naranja':not r.empty,'Negro':'SEMINUEVO' in norm(row['UNIDAD NEGOCIO']),'Sin información':g.empty}
+        flags={'Rojo':anyval(red,M) or anyval(g,[Z[0]]),'Azul':bool(blue.any()),'Amarillo':anyval(g,['Gestorías1.Folio']),'Rosa':anyval(g,S[1:]),'Naranja':not r.empty,'Negro':'SEMINUEVO' in norm(row['UNIDAD NEGOCIO']),'Sin información':g.empty}
         flags['Verde']=not any(flags.values()); row.update({'_'+c:v for c,v in flags.items()}); row['Conos']=' · '.join(c for c in COLORS if flags[c]); row['Folios mantenimiento']=', '.join(vals(g,M[0])); row['Folios WS']=', '.join(vals(g,Z[0])); row['Folios gestoría']=', '.join(vals(g,'Gestorías1.Folio')); row['Referencia siniestro']=', '.join(vals(g,'Siniestro')); row['Folios refacciones']=', '.join(vals(r,'Folio WS')); details[i]=(g,r,red,b)
         rows.append(row)
     return pd.DataFrame(rows),details,refs
@@ -132,7 +136,7 @@ def show_unit(i):
     st.dataframe(pd.DataFrame({'Campo':GENERAL,'Valor':[str(row[c]) if present(row[c]) else 'Sin información' for c in GENERAL]}),hide_index=True,use_container_width=True)
     for c in COLORS:
         if not row['_'+c]: continue
-        st.markdown(f'**● {c} — {LABELS[c]}**')
+        st.markdown(f'<h3 style="color:{COLORS[c]}">● {c} — {LABELS[c]}</h3>',unsafe_allow_html=True)
         sections={'Rojo':[(red,M),(g,Z)],'Azul':[(b,M)],'Amarillo':[(g,G)],'Rosa':[(g,S)],'Naranja':[(r,R)],'Negro':[(g,M+Z+G+S),(r,R)]}.get(c,[])
         for frame,columns in sections:
             d=fields(frame,columns); d=d[d.apply(lambda x:any(present(v) for v in x),axis=1)].drop_duplicates()
@@ -168,7 +172,13 @@ def cards(df,k,items):
         cols=st.columns(3)
         for slot,(name,mask) in zip(cols,items[start:start+3]):
             with slot:
-                if st.button(f'{"✓ " if selected==name else ""}{name} · {int(mask.sum())}',key=k+name,type='primary' if selected==name else 'secondary',use_container_width=True): st.session_state[state]=name; st.rerun()
+                colorname=next((c for c in COLORS if name==c or name.endswith(' '+c)),None)
+                color=COLORS.get(colorname,'#203668')
+                svg=f'<svg viewBox="0 0 80 80"><path d="M8 54L38 37L74 55L43 76Z" fill="{color}"/><path d="M29 10L47 10L62 54L41 68L17 54Z" fill="{color}"/><path d="M29 10L38 16L41 68L17 54Z" fill="white" opacity=".22"/><ellipse cx="38" cy="10" rx="9" ry="4" fill="{color}"/><ellipse cx="38" cy="10" rx="5" ry="2" fill="black" opacity=".35"/></svg>' if colorname and k.endswith('cones') and colorname!='Sin información' else ''
+                label=colorname or ('TOTAL DE UNIDADES' if name=='Todas' and k.endswith('total') else name)
+                desc=LABELS.get(colorname,'Series únicas') if k.endswith('cones') else 'Series únicas'
+                st.markdown(f'<div class="kpi {"active" if selected==name else ""}">{svg}<div><div class="lbl">{html.escape(label.upper())}</div><div class="num">{int(mask.sum()):,}</div><small>{html.escape(desc)}</small></div></div>',unsafe_allow_html=True)
+                if st.button('✓ Seleccionado' if selected==name else 'Consultar unidades',key=k+name,type='primary' if selected==name else 'secondary',use_container_width=True): st.session_state[state]=name; st.rerun()
     st.caption('Indicador seleccionado: '+selected)
     if st.button('Limpiar selección',key=k+'clear'): st.session_state[state]='Todas'; st.rerun()
     return df[next((m for n,m in items if n==selected),pd.Series(True,index=df.index))]
@@ -205,7 +215,8 @@ else:
     st.subheader('Conos de identificación'); st.caption('Una unidad puede tener varios conos. Los indicadores cuentan series únicas, no folios.')
     icons=dict(zip(COLORS,['🟢','🔴','🟡','🩷','🟠','🔵','⚫','⚪']))
     if not d.empty:
-        chart=pd.DataFrame({c:d.groupby('Patio')['_'+c].sum() for c in COLORS}).T; st.bar_chart(chart)
+        chart=pd.DataFrame({'Cono':list(COLORS),'Unidades':[int(d['_'+c].sum()) for c in COLORS]})
+        st.altair_chart(alt.Chart(chart).mark_bar(cornerRadiusEnd=5).encode(x=alt.X('Unidades:Q',title='Unidades únicas'),y=alt.Y('Cono:N',sort=list(COLORS),title=None),color=alt.Color('Cono:N',scale=alt.Scale(domain=list(COLORS),range=list(COLORS.values())),legend=None),tooltip=['Cono','Unidades']).properties(height=300),use_container_width=True)
     d=cards(d,page+'cones',[('Todas',pd.Series(True,index=d.index))]+[(icons[c]+' '+c,d['_'+c]) for c in COLORS])
     if st.session_state.get(page+'cones'+'selected')=='⚫ Negro':
         st.subheader('Zoom de seminuevos'); d=cards(d,page+'zoom',[('Todas',pd.Series(True,index=d.index)),('Sin pendientes conocidos',~d[['_'+c for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']]].any(axis=1))]+[(c,d['_'+c]) for c in ['Rojo','Azul','Amarillo','Rosa','Naranja','Sin información']])
